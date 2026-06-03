@@ -14,8 +14,15 @@ export const AuthProvider = ({ children }) => {
         const token = localStorage.getItem('token');
         const userData = localStorage.getItem('user');
         if (token && userData) {
-            setUser(JSON.parse(userData));
-            axios.defaults.headers.common['Authorization'] = `Bearer ${token}`;
+            try {
+                const parsedUser = JSON.parse(userData);
+                setUser(parsedUser);
+                axios.defaults.headers.common['Authorization'] = `Bearer ${token}`;
+            } catch (error) {
+                console.error('Error parsing user data:', error);
+                localStorage.removeItem('token');
+                localStorage.removeItem('user');
+            }
         }
         setLoading(false);
     }, []);
@@ -26,14 +33,20 @@ export const AuthProvider = ({ children }) => {
                 email,
                 password
             });
-            const { token, user } = response.data;
-            localStorage.setItem('token', token);
-            localStorage.setItem('user', JSON.stringify(user));
-            axios.defaults.headers.common['Authorization'] = `Bearer ${token}`;
-            setUser(user);
-            toast.success('Login successful!');
-            return user;
+            
+            if (response.data.success) {
+                const { token, user } = response.data;
+                localStorage.setItem('token', token);
+                localStorage.setItem('user', JSON.stringify(user));
+                axios.defaults.headers.common['Authorization'] = `Bearer ${token}`;
+                setUser(user);
+                toast.success('Login successful!');
+                return user;
+            } else {
+                throw new Error(response.data.error || 'Login failed');
+            }
         } catch (error) {
+            console.error('Login error:', error);
             toast.error(error.response?.data?.error || 'Login failed');
             throw error;
         }

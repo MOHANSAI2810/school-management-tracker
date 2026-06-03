@@ -10,6 +10,7 @@ import StaffDashboard from './pages/StaffDashboard';
 import ManageClasses from './pages/ManageClasses';
 import ManageStaff from './pages/ManageStaff';
 import ManageStudents from './pages/ManageStudents';
+import LoginDebug from './components/LoginDebug';
 
 function App() {
   return (
@@ -18,7 +19,9 @@ function App() {
         <Toaster position="top-right" />
         <Routes>
           <Route path="/login" element={<Login />} />
-          <Route path="/register" element={<AdminRegister />} />
+          <Route path="/register" element={<AdminRegister />} 
+          />
+          <Route path="/debug" element={<LoginDebug />} />
           <Route path="/admin" element={
             <PrivateRoute role="admin">
               <AdminDashboard />

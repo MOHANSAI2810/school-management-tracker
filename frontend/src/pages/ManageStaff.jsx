@@ -27,18 +27,22 @@ const ManageStaff = () => {
     const fetchStaff = async () => {
         try {
             const response = await axios.get(`${import.meta.env.VITE_API_URL}/api/staff`);
-            setStaff(response.data);
+            console.log('Fetched staff:', response.data);
+            setStaff(response.data || []);
         } catch (error) {
+            console.error('Failed to fetch staff:', error);
             toast.error('Failed to fetch staff');
+            setStaff([]);
         }
     };
 
     const fetchClasses = async () => {
         try {
             const response = await axios.get(`${import.meta.env.VITE_API_URL}/api/school/classes`);
-            setClasses(response.data);
+            setClasses(response.data || []);
         } catch (error) {
             toast.error('Failed to fetch classes');
+            setClasses([]);
         }
     };
 
@@ -53,22 +57,28 @@ const ManageStaff = () => {
         e.preventDefault();
         setLoading(true);
         try {
-            await axios.post(`${import.meta.env.VITE_API_URL}/api/auth/register-staff`, {
+            const response = await axios.post(`${import.meta.env.VITE_API_URL}/api/auth/register-staff`, {
                 ...formData,
                 schoolId: user.schoolId,
                 allocatedClass: parseInt(formData.allocatedClass)
             });
-            toast.success('Staff added successfully!');
-            setShowAddForm(false);
-            setFormData({
-                name: '',
-                email: '',
-                password: '',
-                subject: '',
-                allocatedClass: ''
-            });
-            fetchStaff();
+            
+            if (response.data.success) {
+                toast.success('Staff added successfully!');
+                setShowAddForm(false);
+                setFormData({
+                    name: '',
+                    email: '',
+                    password: '',
+                    subject: '',
+                    allocatedClass: ''
+                });
+                await fetchStaff(); // Refresh the list
+            } else {
+                toast.error(response.data.error || 'Failed to add staff');
+            }
         } catch (error) {
+            console.error('Error adding staff:', error);
             toast.error(error.response?.data?.error || 'Failed to add staff');
         } finally {
             setLoading(false);
@@ -216,30 +226,33 @@ const ManageStaff = () => {
                                  </tr>
                             </thead>
                             <tbody className="bg-white divide-y divide-gray-200">
-                                {staff.map((member) => (
-                                    <tr key={member.id}>
-                                        <td className="px-6 py-4 whitespace-nowrap">
-                                            <div className="text-sm font-medium text-gray-900">{member.name}</div>
+                                {staff.length > 0 ? (
+                                    staff.map((member) => (
+                                        <tr key={member.id}>
+                                            <td className="px-6 py-4 whitespace-nowrap">
+                                                <div className="text-sm font-medium text-gray-900">{member.name}</div>
+                                            </td>
+                                            <td className="px-6 py-4 whitespace-nowrap">
+                                                <div className="text-sm text-gray-500">{member.email}</div>
+                                            </td>
+                                            <td className="px-6 py-4 whitespace-nowrap">
+                                                <div className="text-sm text-gray-500">{member.subject}</div>
+                                            </td>
+                                            <td className="px-6 py-4 whitespace-nowrap">
+                                                <div className="text-sm text-gray-500">Class {member.allocated_class}</div>
+                                            </td>
+                                        </tr>
+                                    ))
+                                ) : (
+                                    <tr>
+                                        <td colSpan="4" className="px-6 py-8 text-center text-gray-500">
+                                            No staff members added yet. Click "Add New Staff" to get started.
                                         </td>
-                                        <td className="px-6 py-4 whitespace-nowrap">
-                                            <div className="text-sm text-gray-500">{member.email}</div>
-                                        </td>
-                                        <td className="px-6 py-4 whitespace-nowrap">
-                                            <div className="text-sm text-gray-500">{member.subject}</div>
-                                        </td>
-                                        <td className="px-6 py-4 whitespace-nowrap">
-                                            <div className="text-sm text-gray-500">Class {member.allocated_class}</div>
-                                        </td>
-                                     </tr>
-                                ))}
+                                    </tr>
+                                )}
                             </tbody>
                         </table>
                     </div>
-                    {staff.length === 0 && (
-                        <div className="text-center py-8 text-gray-500">
-                            No staff members added yet. Click "Add New Staff" to get started.
-                        </div>
-                    )}
                 </div>
             </div>
         </div>

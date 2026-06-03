@@ -9,6 +9,8 @@ module.exports = (supabase) => {
         try {
             const { email, password, schoolName, numClasses } = req.body;
 
+            console.log('Registration attempt for:', email);
+
             // Check if admin already exists
             const { data: existingUser } = await supabase
                 .from('users')
@@ -20,8 +22,11 @@ module.exports = (supabase) => {
                 return res.status(400).json({ error: 'Admin already exists with this email' });
             }
 
-            // Hash password
-            const hashedPassword = await bcrypt.hash(password, 10);
+            // Hash password with salt rounds
+            const salt = await bcrypt.genSalt(10);
+            const hashedPassword = await bcrypt.hash(password, salt);
+            
+            console.log('Password hashed for registration');
 
             // Create school first
             const { data: school, error: schoolError } = await supabase
@@ -34,7 +39,12 @@ module.exports = (supabase) => {
                 .select()
                 .single();
 
-            if (schoolError) throw schoolError;
+            if (schoolError) {
+                console.error('School creation error:', schoolError);
+                throw schoolError;
+            }
+
+            console.log('School created:', school.id);
 
             // Create user
             const { data: user, error: userError } = await supabase
@@ -49,10 +59,13 @@ module.exports = (supabase) => {
                 .single();
 
             if (userError) {
+                console.error('User creation error:', userError);
                 // Rollback school creation
                 await supabase.from('schools').delete().eq('id', school.id);
                 throw userError;
             }
+
+            console.log('User created:', user.id);
 
             // Create classes based on numClasses
             const classes = [];
@@ -69,16 +82,25 @@ module.exports = (supabase) => {
                 .from('classes')
                 .insert(classes);
 
-            if (classError) throw classError;
+            if (classError) {
+                console.error('Class creation error:', classError);
+                throw classError;
+            }
 
             // Generate token
             const token = jwt.sign(
-                { id: user.id, email: user.email, role: user.role, schoolId: school.id },
+                { 
+                    id: user.id, 
+                    email: user.email, 
+                    role: user.role, 
+                    schoolId: school.id 
+                },
                 process.env.JWT_SECRET,
                 { expiresIn: '24h' }
             );
 
             res.status(201).json({
+                success: true,
                 token,
                 user: {
                     id: user.id,
@@ -93,7 +115,7 @@ module.exports = (supabase) => {
                 }
             });
         } catch (error) {
-            console.error(error);
+            console.error('Registration error:', error);
             res.status(500).json({ error: error.message });
         }
     });
@@ -102,6 +124,8 @@ module.exports = (supabase) => {
     router.post('/register-staff', async (req, res) => {
         try {
             const { email, password, name, subject, allocatedClass, schoolId } = req.body;
+
+            console.log('Staff registration for:', email);
 
             // Check if staff already exists
             const { data: existingStaff } = await supabase
@@ -115,7 +139,8 @@ module.exports = (supabase) => {
             }
 
             // Hash password
-            const hashedPassword = await bcrypt.hash(password, 10);
+            const salt = await bcrypt.genSalt(10);
+            const hashedPassword = await bcrypt.hash(password, salt);
 
             // Create staff record
             const { data: staff, error: staffError } = await supabase
@@ -125,12 +150,17 @@ module.exports = (supabase) => {
                     name,
                     email,
                     subject,
-                    allocated_class: allocatedClass
+                    allocated_class: parseInt(allocatedClass)
                 }])
                 .select()
                 .single();
 
-            if (staffError) throw staffError;
+            if (staffError) {
+                console.error('Staff creation error:', staffError);
+                throw staffError;
+            }
+
+            console.log('Staff created:', staff.id);
 
             // Create user account
             const { data: user, error: userError } = await supabase
@@ -146,12 +176,16 @@ module.exports = (supabase) => {
                 .single();
 
             if (userError) {
+                console.error('User creation error:', userError);
                 // Rollback staff creation
                 await supabase.from('staff').delete().eq('id', staff.id);
                 throw userError;
             }
 
+            console.log('Staff user created:', user.id);
+
             res.status(201).json({
+                success: true,
                 message: 'Staff registered successfully',
                 staff: {
                     id: staff.id,
@@ -162,7 +196,7 @@ module.exports = (supabase) => {
                 }
             });
         } catch (error) {
-            console.error(error);
+            console.error('Staff registration error:', error);
             res.status(500).json({ error: error.message });
         }
     });
@@ -172,20 +206,38 @@ module.exports = (supabase) => {
         try {
             const { email, password } = req.body;
 
+            console.log('Login attempt for:', email);
+
+            // First, get the user
             const { data: user, error } = await supabase
                 .from('users')
-                .select('*, schools!inner(*)')
+                .select('*')
                 .eq('email', email)
                 .single();
 
             if (error || !user) {
+                console.log('User not found:', email);
                 return res.status(401).json({ error: 'Invalid credentials' });
             }
 
+            console.log('User found, verifying password...');
+            console.log('Stored hash length:', user.password_hash?.length);
+
+            // Compare password
             const validPassword = await bcrypt.compare(password, user.password_hash);
+            
+            console.log('Password valid:', validPassword);
+
             if (!validPassword) {
                 return res.status(401).json({ error: 'Invalid credentials' });
             }
+
+            // Get school details
+            const { data: school } = await supabase
+                .from('schools')
+                .select('*')
+                .eq('id', user.school_id)
+                .single();
 
             // Get staff details if role is staff
             let staffData = null;
@@ -210,20 +262,51 @@ module.exports = (supabase) => {
                 { expiresIn: '24h' }
             );
 
+            console.log('Login successful for:', email);
+
             res.json({
+                success: true,
                 token,
                 user: {
                     id: user.id,
                     email: user.email,
                     role: user.role,
                     schoolId: user.school_id,
-                    schoolName: user.schools?.name,
+                    schoolName: school?.name,
                     staff: staffData
                 }
             });
         } catch (error) {
-            console.error(error);
+            console.error('Login error:', error);
             res.status(500).json({ error: error.message });
+        }
+    });
+
+    // Test endpoint to check password (for debugging only - remove in production)
+    router.post('/test-password', async (req, res) => {
+        try {
+            const { email, password } = req.body;
+            
+            const { data: user } = await supabase
+                .from('users')
+                .select('*')
+                .eq('email', email)
+                .single();
+
+            if (!user) {
+                return res.json({ error: 'User not found' });
+            }
+
+            const valid = await bcrypt.compare(password, user.password_hash);
+            
+            res.json({
+                email: user.email,
+                password_valid: valid,
+                hash_length: user.password_hash?.length,
+                role: user.role
+            });
+        } catch (error) {
+            res.json({ error: error.message });
         }
     });
 

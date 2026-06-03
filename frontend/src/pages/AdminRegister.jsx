@@ -43,14 +43,19 @@ const AdminRegister = () => {
                 numClasses: parseInt(formData.numClasses)
             });
 
-            const { token, user } = response.data;
-            localStorage.setItem('token', token);
-            localStorage.setItem('user', JSON.stringify(user));
-            axios.defaults.headers.common['Authorization'] = `Bearer ${token}`;
-            
-            toast.success('School registered successfully!');
-            navigate('/admin');
+            if (response.data.success) {
+                const { token, user } = response.data;
+                localStorage.setItem('token', token);
+                localStorage.setItem('user', JSON.stringify(user));
+                axios.defaults.headers.common['Authorization'] = `Bearer ${token}`;
+                
+                toast.success('School registered successfully!');
+                navigate('/admin');
+            } else {
+                toast.error(response.data.error || 'Registration failed');
+            }
         } catch (error) {
+            console.error('Registration error:', error);
             toast.error(error.response?.data?.error || 'Registration failed');
         } finally {
             setLoading(false);
